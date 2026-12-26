@@ -160,4 +160,4 @@ app.get('*', (_req, res) => {
 })
 function requireDist(file) { return fs.existsSync(file) }
 
-app.listen(PORT, () => console.log(`HomeLife Realty API listening on http://localhost:${PORT}`))
+export default app
