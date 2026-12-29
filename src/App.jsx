@@ -8,6 +8,7 @@ import {
 const properties = [
   { address: 'Enter the property address below', beds: 'Select', baths: 'Select' },
 ]
+
 const initial = {
   fullName: '', email: '', phone: '', currentAddress: '', propertyAddress: '',
   bedrooms: '1', bathrooms: '1', creditScore: 'Not sure', monthlyIncome: '',
@@ -106,13 +107,76 @@ function App() {
           </div>
         </section>
 
+        {/* Updated How It Works section */}
         <section className="process section" id="process">
           <div className="container">
-            <div className="section-heading centered"><div className="eyebrow">A CLEAR PATH FORWARD</div><h2>Three steps to get <em>started.</em></h2><p>No account creation required. Complete the form when you're ready.</p></div>
+            <div className="process-heading">
+              <div className="process-ornament" aria-hidden="true">
+                <span/>
+                <Home size={42}/>
+                <span/>
+              </div>
+              <h2>How It Works – Your Journey to a New Home</h2>
+              <p>Our simple, transparent rental process makes finding and securing your next home easy.</p>
+            </div>
+
             <div className="steps">
-              <article><span className="step-number">01</span><ClipboardList/><h3>Share your details</h3><p>Tell us how to reach you and which home you're interested in.</p></article>
-              <article><span className="step-number">02</span><CreditCard/><h3>Complete checkout</h3><p>Pay the $9 application fee through secure Stripe Checkout.</p></article>
-              <article><span className="step-number">03</span><KeyRound/><h3>Next steps</h3><p>Keep your confirmation and bring any requested documents to your tour or appointment.</p></article>
+              <article className="process-card">
+                <div className="process-image-wrap">
+                  <img src="https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=900&q=85" alt="Rental application documents on a desk"/>
+                  <span className="step-number">01</span>
+                </div>
+                <div className="process-card-content">
+                  <ClipboardList className="process-card-icon"/>
+                  <h3>Submit Your Application</h3>
+                  <p>Complete your rental application with your personal and housing details.</p>
+                  <span className="card-gold-rule"/>
+                </div>
+              </article>
+
+              <article className="process-card">
+                <div className="process-image-wrap">
+                  <img src="https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=900&q=85" alt="Bright modern home interior during a property tour"/>
+                  <span className="step-number">02</span>
+                </div>
+                <div className="process-card-content">
+                  <Home className="process-card-icon"/>
+                  <h3>Schedule a Property Tour</h3>
+                  <p>Explore your preferred property and experience your potential new home.</p>
+                  <span className="card-gold-rule"/>
+                </div>
+              </article>
+
+              <article className="process-card">
+                <div className="process-image-wrap">
+                  <img src="https://images.unsplash.com/photo-1554224155-6726b3ff858f?auto=format&fit=crop&w=900&q=85" alt="Documents being reviewed at a desk"/>
+                  <span className="step-number">03</span>
+                </div>
+                <div className="process-card-content">
+                  <ShieldCheck className="process-card-icon"/>
+                  <h3>Screening &amp; Credit Check</h3>
+                  <p>Our team reviews your application and conducts the required screening with your authorization.</p>
+                  <span className="card-gold-rule"/>
+                </div>
+              </article>
+
+              <article className="process-card">
+                <div className="process-image-wrap">
+                  <img src="https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=900&q=85" alt="Modern home representing the next step toward move-in"/>
+                  <span className="step-number">04</span>
+                </div>
+                <div className="process-card-content">
+                  <KeyRound className="process-card-icon"/>
+                  <h3>Property Booking</h3>
+                  <p>Once approved, complete the booking process and take the next step toward your new home.</p>
+                  <span className="card-gold-rule"/>
+                </div>
+              </article>
+            </div>
+
+            <div className="process-bottom">
+              <h2>Your New Home Is Just Four Steps Away.</h2>
+              <p>We make renting simple, transparent, and convenient from application to move-in.</p>
             </div>
           </div>
         </section>
