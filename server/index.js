@@ -99,9 +99,36 @@ app.post('/api/stripe-webhook', express.raw({ type: 'application/json' }), async
   }
 })
 
-app.use(express.json())
+app.use(express.json({ limit: '32kb' }))
 app.use(cors({ origin: process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',') : true }))
 app.get('/api/health', (_req, res) => res.json({ ok: true, stripeConfigured: Boolean(stripe), supabaseConfigured: supabaseReady, demoMode: process.env.DEMO_MODE === 'true' }))
+
+// Save property questions to Supabase only. This endpoint does not send email.
+app.post('/api/ask-question', async (req, res) => {
+  const body = req.body || {}
+  const fullName = clean(body.fullName, 120)
+  const phone = clean(body.phone, 30)
+  const email = clean(body.email, 180).toLowerCase()
+  const propertyAddress = clean(body.propertyAddress, 240)
+  const question = clean(body.question, 2000)
+  if (!fullName || !phone || !email || !propertyAddress || !question) {
+    return res.status(400).json({ error: 'Please complete all required fields.' })
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' })
+  }
+  if (!supabase) return res.status(503).json({ error: 'Supabase is not configured. Please try again later.' })
+  try {
+    const { error } = await supabase.from('rental_questions').insert({
+      full_name: fullName, phone, email, property_address: propertyAddress, question
+    })
+    if (error) throw error
+    return res.status(201).json({ ok: true })
+  } catch (error) {
+    console.error('Question save error:', error.message)
+    return res.status(500).json({ error: 'Could not save your question. Please try again.' })
+  }
+})
 
 app.post('/api/create-checkout-session', upload.array('documents', 4), async (req, res) => {
   const body = req.body || {}
@@ -136,7 +163,7 @@ app.post('/api/create-checkout-session', upload.array('documents', 4), async (re
     if (error) throw error
     res.json({ url: session.url })
   } catch (error) {
-    console.error('Application/checkout error:', error);
+    console.error('Application/checkout error:', error)
     res.status(500).json({ error: 'Could not save the application or start checkout. Please try again.' })
   }
 })

@@ -23,6 +23,9 @@ function App() {
   const [notice, setNotice] = useState('')
   const [applicationId, setApplicationId] = useState('')
   const [agreed, setAgreed] = useState(false)
+  const [questionForm, setQuestionForm] = useState({ fullName: '', phone: '', email: '', propertyAddress: '', question: '' })
+  const [questionBusy, setQuestionBusy] = useState(false)
+  const [questionNotice, setQuestionNotice] = useState('')
 
   const update = (e) => setForm({ ...form, [e.target.name]: e.target.value })
   const selectedFiles = useMemo(() => Array.from(files), [files])
@@ -52,6 +55,26 @@ function App() {
       setNotice(err.message || 'Something went wrong. Please try again.')
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function submitQuestion(e) {
+    e.preventDefault()
+    setQuestionBusy(true)
+    setQuestionNotice('')
+    try {
+      const response = await fetch('/api/ask-question', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(questionForm)
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Could not submit your question.')
+      setQuestionNotice('Thank you. Your question has been saved successfully.')
+      setQuestionForm({ fullName: '', phone: '', email: '', propertyAddress: '', question: '' })
+    } catch (err) {
+      setQuestionNotice(err.message || 'Something went wrong. Please try again.')
+    } finally {
+      setQuestionBusy(false)
     }
   }
 
@@ -211,6 +234,7 @@ function App() {
                 <div className="form-section-label"><Building2/> <span>02 / Property preferences</span></div>
                 <div className="field-grid">
                   <label className="field full"><span>Property address or listing <b>*</b></span><input name="propertyAddress" value={form.propertyAddress} onChange={update} placeholder="Enter the property address you are applying for" required maxLength="240"/></label>
+                  {form.propertyAddress.trim() && <div className="property-map field full"><span>Property location preview</span><iframe title="Property location map" src={`https://maps.google.com/maps?q=${encodeURIComponent(form.propertyAddress)}&output=embed`} loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen/><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(form.propertyAddress)}`} target="_blank" rel="noreferrer">Open this location in Google Maps <ArrowRight size={14}/></a></div>}
                   <label className="field"><span>Bedrooms</span><select name="bedrooms" value={form.bedrooms} onChange={update}><option value="Studio">Studio</option>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n} {n===1?'Bedroom':'Bedrooms'}</option>)}</select></label>
                   <label className="field"><span>Bathrooms</span><select name="bathrooms" value={form.bathrooms} onChange={update}>{['1','1.5','2','2.5','3','3.5','4+'].map(n=><option key={n} value={n}>{n} {n==='1'?'Bathroom':'Bathrooms'}</option>)}</select></label>
                   <label className="field"><span>Preferred move-in date</span><input type="date" name="moveDate" value={form.moveDate} onChange={update}/></label>
@@ -235,6 +259,26 @@ function App() {
                 <label className="consent"><input type="checkbox" checked={agreed} onChange={e=>setAgreed(e.target.checked)}/><span>I confirm the information provided is accurate to the best of my knowledge. I understand the $9 application fee and will review the applicable terms before payment. <b>*</b></span></label>
                 <div className="submit-row"><div><strong>$9.00</strong><small>Secure payment on next step</small></div><button className="button button-navy" type="submit" disabled={busy}>{busy?'Please wait…':'Continue to payment'} <ArrowRight size={17}/></button></div>
                 <p className="secure-caption"><ShieldCheck size={14}/> Card details are entered on Stripe-hosted checkout, not on this website.</p>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <section className="ask-section section" id="ask-question">
+          <div className="container ask-layout">
+            <div className="ask-intro"><div className="eyebrow">WE ARE HERE TO HELP</div><h2>Ask a question<br/><em>about a property.</em></h2><p>Need more information before applying? Send us your question and our team can follow up using the contact details you provide.</p></div>
+            <div className="ask-panel">
+              <h3>Property inquiry</h3>
+              {questionNotice && <div className={questionNotice.startsWith('Thank you') ? 'notice success' : 'notice'}>{questionNotice}</div>}
+              <form onSubmit={submitQuestion}>
+                <div className="field-grid">
+                  <label className="field full"><span>Full name <b>*</b></span><input value={questionForm.fullName} onChange={e=>setQuestionForm({...questionForm,fullName:e.target.value})} required maxLength="120" placeholder="Your name"/></label>
+                  <label className="field"><span>Phone number <b>*</b></span><input type="tel" value={questionForm.phone} onChange={e=>setQuestionForm({...questionForm,phone:e.target.value})} required maxLength="30" placeholder="Your phone number"/></label>
+                  <label className="field"><span>Email address <b>*</b></span><input type="email" value={questionForm.email} onChange={e=>setQuestionForm({...questionForm,email:e.target.value})} required maxLength="180" placeholder="you@example.com"/></label>
+                  <label className="field full"><span>Property address <b>*</b></span><input value={questionForm.propertyAddress} onChange={e=>setQuestionForm({...questionForm,propertyAddress:e.target.value})} required maxLength="240" placeholder="Which property is your question about?"/></label>
+                  <label className="field full"><span>Your question <b>*</b></span><textarea value={questionForm.question} onChange={e=>setQuestionForm({...questionForm,question:e.target.value})} required maxLength="2000" rows="5" placeholder="Type your question here..."/></label>
+                </div>
+                <div className="ask-submit"><button className="button button-navy" type="submit" disabled={questionBusy}>{questionBusy ? 'Submitting…' : 'Submit question'} <ArrowRight size={17}/></button><small>Your question will be securely saved for our team. No email notification is sent.</small></div>
               </form>
             </div>
           </div>
