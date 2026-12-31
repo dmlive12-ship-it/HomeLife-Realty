@@ -3,7 +3,7 @@ import {
   ArrowRight, Check, ChevronDown, ClipboardList, FileText, Home, KeyRound,
   Mail, MapPin, Menu, Phone, ShieldCheck, UploadCloud, X, BedDouble, Bath,
   Building2, CalendarDays, CircleDollarSign, Clock3, CreditCard, UserRound,
-  Bot, Send, MessageCircle
+  Bot, Send, MessageCircle, ExternalLink
 } from 'lucide-react'
 
 const properties = [
@@ -44,6 +44,7 @@ function App() {
   const [chatOpen, setChatOpen] = useState(false)
   const [chatInput, setChatInput] = useState('')
   const [chatBusy, setChatBusy] = useState(false)
+  const [showPropertyMap, setShowPropertyMap] = useState(false)
   const [chatMessages, setChatMessages] = useState([{ role: 'assistant', content: 'Hello! Welcome to HomeLife Realty. I can help you with applications and property-tour questions. What can I help you with today?' }])
 
   // Automatically dismiss the New Year greeting after 3 seconds.
@@ -53,7 +54,13 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [newYearOpen])
 
-  const update = (e) => setForm({ ...form, [e.target.name]: e.target.value })
+  const update = (e) => {
+    setForm({ ...form, [e.target.name]: e.target.value })
+    if (e.target.name === 'propertyAddress') setShowPropertyMap(false)
+  }
+  const propertyMapQuery = encodeURIComponent(form.propertyAddress.trim())
+  const propertyMapEmbedUrl = `https://www.google.com/maps?q=${propertyMapQuery}&output=embed`
+  const propertyMapSearchUrl = `https://www.google.com/maps/search/?api=1&query=${propertyMapQuery}`
   const selectedFiles = useMemo(() => Array.from(files), [files])
 
   async function submitApplication(e) {
@@ -252,7 +259,60 @@ function App() {
 
                 <div className="form-section-label"><Building2/> <span>02 / Property preferences</span></div>
                 <div className="field-grid">
-                  <label className="field full"><span>Property address or listing <b>*</b></span><input name="propertyAddress" value={form.propertyAddress} onChange={update} placeholder="Enter the property address you are applying for" required maxLength="240"/></label>
+                  <div className="field full">
+                    <span>Property address or listing <b>*</b></span>
+                    <div style={{ display: 'flex', gap: '12px', alignItems: 'stretch', flexWrap: 'wrap' }}>
+                      <input
+                        id="propertyAddress"
+                        name="propertyAddress"
+                        value={form.propertyAddress}
+                        onChange={update}
+                        placeholder="Enter the property address you are applying for"
+                        required
+                        maxLength="240"
+                        style={{ flex: '1 1 280px', minWidth: 0 }}
+                      />
+                      <button
+                        className="button button-navy"
+                        type="button"
+                        onClick={() => setShowPropertyMap(true)}
+                        disabled={!form.propertyAddress.trim()}
+                        aria-expanded={showPropertyMap}
+                        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '9px', whiteSpace: 'nowrap', padding: '0 20px', minHeight: '52px' }}
+                      >
+                        <MapPin size={18} /> Show on Maps <ExternalLink size={15} />
+                      </button>
+                    </div>
+                    {showPropertyMap && form.propertyAddress.trim() && (
+                      <div style={{ marginTop: '16px', border: '1px solid #dce3ea', borderRadius: '14px', overflow: 'hidden', background: '#fff', boxShadow: '0 10px 28px rgba(16, 36, 56, 0.09)' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', padding: '14px 16px', background: '#f5f8fb' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '9px', color: '#142d43', minWidth: 0 }}>
+                            <MapPin size={19} color="#c49a50" />
+                            <div style={{ minWidth: 0 }}>
+                              <strong style={{ display: 'block', fontSize: '14px' }}>Property location</strong>
+                              <span style={{ display: 'block', fontSize: '13px', color: '#657487', overflowWrap: 'anywhere' }}>{form.propertyAddress}</span>
+                            </div>
+                          </div>
+                          <a href={propertyMapSearchUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#174b7a', fontWeight: 600, fontSize: '13px', textDecoration: 'none' }}>
+                            Open Google Maps <ExternalLink size={14} />
+                          </a>
+                        </div>
+                        <iframe
+                          title={`Map showing ${form.propertyAddress}`}
+                          src={propertyMapEmbedUrl}
+                          width="100%"
+                          height="320"
+                          style={{ display: 'block', border: 0, width: '100%' }}
+                          loading="lazy"
+                          referrerPolicy="no-referrer-when-downgrade"
+                          allowFullScreen
+                        />
+                        <div style={{ padding: '11px 16px', color: '#526477', background: '#f8fafc', fontSize: '12px' }}>
+                          Please check that the map pin matches the property address you entered.
+                        </div>
+                      </div>
+                    )}
+                  </div>
                   <label className="field"><span>Bedrooms</span><select name="bedrooms" value={form.bedrooms} onChange={update}><option value="Studio">Studio</option>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n} {n===1?'Bedroom':'Bedrooms'}</option>)}</select></label>
                   <label className="field"><span>Bathrooms</span><select name="bathrooms" value={form.bathrooms} onChange={update}>{['1','1.5','2','2.5','3','3.5','4+'].map(n=><option key={n} value={n}>{n} {n==='1'?'Bathroom':'Bathrooms'}</option>)}</select></label>
                   <label className="field"><span>Preferred move-in date</span><input type="date" name="moveDate" value={form.moveDate} onChange={update}/></label>
@@ -290,7 +350,7 @@ function App() {
         </div></div></section>
       </main>
 
-      <footer className="footer"><div className="container footer-main"><div className="brand footer-brand"><span className="brand-mark"><Home size={22}/></span><span><strong>HomeLife</strong><small>REALTY</small></span></div><p>A thoughtful start to finding your next place.</p><div className="footer-contact"><span><MapPin/> Seattle, Washington, USA</span><span><Phone/> (206) 555-0147</span><span><Mail/> propertymanagement.us78@gmail.com</span></div></div><div className="container footer-bottom"><span>© {new Date().getFullYear()} HomeLife Realty. All rights reserved.</span><span>Rental application · Privacy · Terms</span></div></footer>
+      <footer className="footer"><div className="container footer-main"><div className="brand footer-brand"><span className="brand-mark"><Home size={22}/></span><span><strong>HomeLife</strong><small>REALTY</small></span></div><p>A thoughtful start to finding your next place.</p><div className="footer-contact"><span><MapPin/> <span>Corporate Headquarters<br/>Seattle, Washington 98121<br/>United States of America</span></span><span><Phone/> (206) 555-0147</span><span><Mail/> propertymanagement.us78@gmail.com</span></div></div><div className="container footer-bottom"><span>© {new Date().getFullYear()} HomeLife Realty. All rights reserved.</span><span>Rental application · Privacy · Terms</span></div></footer>
       <div className="chat-widget">
         {chatOpen && <section className="chat-panel" aria-label="HomeLife AI chat">
           <div className="chat-heading"><span className="chat-avatar"><Bot size={20}/></span><div><b>HomeLife AI Assistant</b><small>Application & property-tour help</small></div><button type="button" onClick={() => setChatOpen(false)} aria-label="Close chat"><X size={18}/></button></div>
