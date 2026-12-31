@@ -99,34 +99,41 @@ app.post('/api/stripe-webhook', express.raw({ type: 'application/json' }), async
   }
 })
 
-app.use(express.json({ limit: '32kb' }))
+app.use(express.json())
 app.use(cors({ origin: process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',') : true }))
 app.get('/api/health', (_req, res) => res.json({ ok: true, stripeConfigured: Boolean(stripe), supabaseConfigured: supabaseReady, demoMode: process.env.DEMO_MODE === 'true' }))
 
-// Save property questions to Supabase only. This endpoint does not send email.
-app.post('/api/ask-question', async (req, res) => {
-  const body = req.body || {}
-  const fullName = clean(body.fullName, 120)
-  const phone = clean(body.phone, 30)
-  const email = clean(body.email, 180).toLowerCase()
-  const propertyAddress = clean(body.propertyAddress, 240)
-  const question = clean(body.question, 2000)
-  if (!fullName || !phone || !email || !propertyAddress || !question) {
-    return res.status(400).json({ error: 'Please complete all required fields.' })
+
+// AI website assistant. Keep the API key on the server; never expose it to the browser.
+app.post('/api/chat', async (req, res) => {
+  const apiKey = process.env.OPENAI_API_KEY
+  if (!apiKey) return res.status(503).json({ error: 'The AI assistant is not configured yet. Please contact the HomeLife Realty team.' })
+  const incoming = Array.isArray(req.body?.messages) ? req.body.messages.slice(-10) : []
+  const messages = incoming
+    .filter(item => item && ['user', 'assistant'].includes(item.role) && typeof item.content === 'string')
+    .map(item => ({ role: item.role, content: item.content.slice(0, 1000) }))
+  if (!messages.length || messages[messages.length - 1].role !== 'user') {
+    return res.status(400).json({ error: 'Please enter a message.' })
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return res.status(400).json({ error: 'Please enter a valid email address.' })
-  }
-  if (!supabase) return res.status(503).json({ error: 'Supabase is not configured. Please try again later.' })
+  const systemPrompt = `You are the HomeLife Realty website assistant. Be warm, professional, concise, and helpful. Help visitors understand the application process and property-tour next steps. If someone wants to apply, direct them to the application form on this website (#apply) and encourage them to enter accurate, truthful information. Important: the form currently visible on this website is a RESIDENTIAL RENTAL APPLICATION; do not call it a buyer application or claim that a separate buyer application form exists. If a visitor specifically wants to buy a property or asks for a buyer application, explain politely that the team can help with the next steps and ask them to leave accurate contact information through the site's contact/application route or contact the team. If someone asks for a property tour or showing, say: “Please complete the application with accurate information. Our team will contact you to discuss your property tour and the next steps.” Never promise a tour, approval, property availability, a response time, or that a team member has already contacted them. Do not invent listings, fees, policies, or contact details. The website currently displays a $9 rental application fee; refer to it only when relevant and advise visitors to review the terms. Never request Social Security numbers, passwords, full card details, or other highly sensitive information. For questions outside the information available, say the HomeLife Realty team can clarify.`
   try {
-    const { error } = await supabase.from('rental_questions').insert({
-      full_name: fullName, phone, email, property_address: propertyAddress, question
+    const upstream = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: process.env.OPENAI_MODEL || 'gpt-4o-mini', temperature: 0.4, max_tokens: 350,
+        messages: [{ role: 'system', content: systemPrompt }, ...messages] })
     })
-    if (error) throw error
-    return res.status(201).json({ ok: true })
+    const data = await upstream.json()
+    if (!upstream.ok) {
+      console.error('OpenAI chat error:', data.error?.message || upstream.status)
+      return res.status(502).json({ error: 'The assistant could not respond right now. Please try again shortly.' })
+    }
+    const reply = data.choices?.[0]?.message?.content?.trim()
+    if (!reply) return res.status(502).json({ error: 'The assistant returned an empty response. Please try again.' })
+    res.json({ reply })
   } catch (error) {
-    console.error('Question save error:', error.message)
-    return res.status(500).json({ error: 'Could not save your question. Please try again.' })
+    console.error('AI assistant request failed:', error.message)
+    res.status(502).json({ error: 'The assistant is temporarily unavailable. Please try again.' })
   }
 })
 
@@ -163,7 +170,7 @@ app.post('/api/create-checkout-session', upload.array('documents', 4), async (re
     if (error) throw error
     res.json({ url: session.url })
   } catch (error) {
-    console.error('Application/checkout error:', error)
+    console.error('Application/checkout error:', error);
     res.status(500).json({ error: 'Could not save the application or start checkout. Please try again.' })
   }
 })
@@ -186,5 +193,14 @@ app.get('*', (_req, res) => {
   else res.status(200).send('HomeLife Realty API is running. Start the Vite dev server with npm run dev.')
 })
 function requireDist(file) { return fs.existsSync(file) }
+
+// Start the Express API during local development. Vercel imports this file
+// as a serverless handler, so it must not open a separate listening port there.
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+if (isDirectRun && process.env.VERCEL !== '1') {
+  app.listen(PORT, () => {
+    console.log(`HomeLife API listening at http://localhost:${PORT}`)
+  })
+}
 
 export default app

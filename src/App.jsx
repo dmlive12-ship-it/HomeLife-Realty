@@ -1,18 +1,35 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowRight, Check, ChevronDown, ClipboardList, FileText, Home, KeyRound,
   Mail, MapPin, Menu, Phone, ShieldCheck, UploadCloud, X, BedDouble, Bath,
-  Building2, CalendarDays, CircleDollarSign, Clock3, CreditCard, UserRound
+  Building2, CalendarDays, CircleDollarSign, Clock3, CreditCard, UserRound,
+  Bot, Send, MessageCircle
 } from 'lucide-react'
 
 const properties = [
   { address: 'Enter the property address below', beds: 'Select', baths: 'Select' },
 ]
-
 const initial = {
   fullName: '', email: '', phone: '', currentAddress: '', propertyAddress: '',
   bedrooms: '1', bathrooms: '1', creditScore: 'Not sure', monthlyIncome: '',
   employment: 'Employed', moveDate: '', notes: ''
+}
+
+// Read API responses safely, including empty or non-JSON error responses.
+async function readApiResponse(response) {
+  const raw = await response.text()
+  let data = {}
+  if (raw) {
+    try {
+      data = JSON.parse(raw)
+    } catch {
+      throw new Error(`Server returned an unreadable response (HTTP ${response.status}). Check the API server terminal.`)
+    }
+  }
+  if (!response.ok) {
+    throw new Error(data.error || `Request failed (HTTP ${response.status}).`)
+  }
+  return data
 }
 
 function App() {
@@ -23,9 +40,18 @@ function App() {
   const [notice, setNotice] = useState('')
   const [applicationId, setApplicationId] = useState('')
   const [agreed, setAgreed] = useState(false)
-  const [questionForm, setQuestionForm] = useState({ fullName: '', phone: '', email: '', propertyAddress: '', question: '' })
-  const [questionBusy, setQuestionBusy] = useState(false)
-  const [questionNotice, setQuestionNotice] = useState('')
+  const [newYearOpen, setNewYearOpen] = useState(true)
+  const [chatOpen, setChatOpen] = useState(false)
+  const [chatInput, setChatInput] = useState('')
+  const [chatBusy, setChatBusy] = useState(false)
+  const [chatMessages, setChatMessages] = useState([{ role: 'assistant', content: 'Hello! Welcome to HomeLife Realty. I can help you with applications and property-tour questions. What can I help you with today?' }])
+
+  // Automatically dismiss the New Year greeting after 3 seconds.
+  useEffect(() => {
+    if (!newYearOpen) return
+    const timer = window.setTimeout(() => setNewYearOpen(false), 3000)
+    return () => window.clearTimeout(timer)
+  }, [newYearOpen])
 
   const update = (e) => setForm({ ...form, [e.target.name]: e.target.value })
   const selectedFiles = useMemo(() => Array.from(files), [files])
@@ -43,8 +69,7 @@ function App() {
       Object.entries(form).forEach(([key, value]) => body.append(key, value))
       selectedFiles.forEach(file => body.append('documents', file))
       const response = await fetch('/api/create-checkout-session', { method: 'POST', body })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Unable to start checkout.')
+      const data = await readApiResponse(response)
       if (data.url) window.location.href = data.url
       else if (data.demo) {
         setApplicationId(data.applicationId)
@@ -58,24 +83,24 @@ function App() {
     }
   }
 
-  async function submitQuestion(e) {
+  async function sendChatMessage(e) {
     e.preventDefault()
-    setQuestionBusy(true)
-    setQuestionNotice('')
+    const message = chatInput.trim()
+    if (!message || chatBusy) return
+    const nextMessages = [...chatMessages, { role: 'user', content: message }]
+    setChatMessages(nextMessages)
+    setChatInput('')
+    setChatBusy(true)
     try {
-      const response = await fetch('/api/ask-question', {
+      const response = await fetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(questionForm)
+        body: JSON.stringify({ messages: nextMessages.slice(-10) })
       })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Could not submit your question.')
-      setQuestionNotice('Thank you. Your question has been saved successfully.')
-      setQuestionForm({ fullName: '', phone: '', email: '', propertyAddress: '', question: '' })
-    } catch (err) {
-      setQuestionNotice(err.message || 'Something went wrong. Please try again.')
-    } finally {
-      setQuestionBusy(false)
-    }
+      const data = await readApiResponse(response)
+      setChatMessages(items => [...items, { role: 'assistant', content: data.reply || 'Sorry, I could not prepare a response.' }])
+    } catch (error) {
+      setChatMessages(items => [...items, { role: 'assistant', content: `${error.message} Please use the application form or contact our team directly.` }])
+    } finally { setChatBusy(false) }
   }
 
   const params = new URLSearchParams(window.location.search)
@@ -84,6 +109,20 @@ function App() {
 
   return (
     <div className="site-shell">
+      {newYearOpen && <div className="newyear-overlay" role="dialog" aria-modal="true" aria-labelledby="newyear-title">
+        <div className="newyear-card">
+          <button className="newyear-close" type="button" onClick={() => setNewYearOpen(false)} aria-label="Close New Year greeting"><X size={20}/></button>
+          <div className="fireworks" aria-hidden="true"><span className="firework fw-one"/><span className="firework fw-two"/><span className="firework fw-three"/></div>
+          <div className="newyear-kicker">A SPECIAL GREETING FROM HOMELIFE REALTY</div>
+          <div className="newyear-year">2027</div>
+          <h2 id="newyear-title">Happy New Year!</h2>
+          <p className="newyear-tagline">A new year. A new beginning. A place to call home.</p>
+          <p className="newyear-message">May the year ahead bring you joy, fresh opportunities, beautiful memories, and a place where you feel truly at home.</p>
+          <div className="newyear-signoff">With warm wishes, <strong>HomeLife Realty</strong></div>
+          <button className="button button-gold newyear-cta" type="button" onClick={() => setNewYearOpen(false)}>Explore HomeLife Realty <ArrowRight size={16}/></button>
+          <div className="newyear-footnote">Wishing you a bright and wonderful 2027</div>
+        </div>
+      </div>}
       <div className="topline"><div className="container topline-inner"><span>Thoughtful rentals. A better way home.</span><span className="top-contact"><Phone size={13}/> (206) 555-0147 <i/> <Mail size={13}/> propertymanagement.us78@gmail.com</span></div></div>
       <header className="header">
         <div className="container nav">
@@ -100,6 +139,7 @@ function App() {
           </nav>
         </div>
       </header>
+      <div className="newyear-banner" aria-label="Happy New Year 2027"><span>✦</span> HAPPY NEW YEAR <strong>2027</strong><span>✦</span><small>Wishing you a beautiful place to call home</small></div>
 
       <main>
         <section className="hero" id="home">
@@ -130,74 +170,43 @@ function App() {
           </div>
         </section>
 
-        {/* Updated How It Works section */}
         <section className="process section" id="process">
           <div className="container">
-            <div className="process-heading">
-              <div className="process-ornament" aria-hidden="true">
-                <span/>
-                <Home size={42}/>
-                <span/>
-              </div>
+            <div className="section-heading centered"><div className="eyebrow">A CLEAR PATH FORWARD</div><h2>Three steps to get <em>started.</em></h2><p>No account creation required. Complete the form when you're ready.</p></div>
+            <div className="steps">
+              <article><span className="step-number">01</span><ClipboardList/><h3>Share your details</h3><p>Tell us how to reach you and which home you're interested in.</p></article>
+              <article><span className="step-number">02</span><CreditCard/><h3>Complete checkout</h3><p>Pay the $9 application fee through secure Stripe Checkout.</p></article>
+              <article><span className="step-number">03</span><KeyRound/><h3>Next steps</h3><p>Keep your confirmation and bring any requested documents to your tour or appointment.</p></article>
+            </div>
+          </div>
+        </section>
+
+        <section className="journey-section" id="journey">
+          <div className="container">
+            <div className="journey-heading">
+              <div className="journey-ornament"><span/><Home size={34}/><span/></div>
               <h2>How It Works – Your Journey to a New Home</h2>
               <p>Our simple, transparent rental process makes finding and securing your next home easy.</p>
             </div>
-
-            <div className="steps">
-              <article className="process-card">
-                <div className="process-image-wrap">
-                  <img src="https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=900&q=85" alt="Rental application documents on a desk"/>
-                  <span className="step-number">01</span>
-                </div>
-                <div className="process-card-content">
-                  <ClipboardList className="process-card-icon"/>
-                  <h3>Submit Your Application</h3>
-                  <p>Complete your rental application with your personal and housing details.</p>
-                  <span className="card-gold-rule"/>
-                </div>
+            <div className="journey-grid">
+              <article className="journey-card">
+                <div className="journey-photo"><img src="/images/journey-application.webp" alt="Rental application paperwork on a desk"/><span className="journey-number">01</span></div>
+                <div className="journey-card-body"><div className="journey-card-title"><ClipboardList/><h3>Submit Your Application</h3></div><p>Complete your rental application with your personal and housing details.</p><i/></div>
               </article>
-
-              <article className="process-card">
-                <div className="process-image-wrap">
-                  <img src="https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=900&q=85" alt="Bright modern home interior during a property tour"/>
-                  <span className="step-number">02</span>
-                </div>
-                <div className="process-card-content">
-                  <Home className="process-card-icon"/>
-                  <h3>Schedule a Property Tour</h3>
-                  <p>Explore your preferred property and experience your potential new home.</p>
-                  <span className="card-gold-rule"/>
-                </div>
+              <article className="journey-card">
+                <div className="journey-photo"><img src="/images/journey-property-tour.webp" alt="Real estate agent showing a home to prospective renters"/><span className="journey-number">02</span></div>
+                <div className="journey-card-body"><div className="journey-card-title"><Home/><h3>Schedule a Property Tour</h3></div><p>Explore your preferred property and experience your potential new home.</p><i/></div>
               </article>
-
-              <article className="process-card">
-                <div className="process-image-wrap">
-                  <img src="https://images.unsplash.com/photo-1554224155-6726b3ff858f?auto=format&fit=crop&w=900&q=85" alt="Documents being reviewed at a desk"/>
-                  <span className="step-number">03</span>
-                </div>
-                <div className="process-card-content">
-                  <ShieldCheck className="process-card-icon"/>
-                  <h3>Screening &amp; Credit Check</h3>
-                  <p>Our team reviews your application and conducts the required screening with your authorization.</p>
-                  <span className="card-gold-rule"/>
-                </div>
+              <article className="journey-card">
+                <div className="journey-photo"><img src="/images/journey-screening.webp" alt="Property professional reviewing application documents"/><span className="journey-number">03</span></div>
+                <div className="journey-card-body"><div className="journey-card-title"><ShieldCheck/><h3>Screening &amp; Credit Check</h3></div><p>Our team reviews your application and conducts the required screening with your authorization.</p><i/></div>
               </article>
-
-              <article className="process-card">
-                <div className="process-image-wrap">
-                  <img src="https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=900&q=85" alt="Modern home representing the next step toward move-in"/>
-                  <span className="step-number">04</span>
-                </div>
-                <div className="process-card-content">
-                  <KeyRound className="process-card-icon"/>
-                  <h3>Property Booking</h3>
-                  <p>Once approved, complete the booking process and take the next step toward your new home.</p>
-                  <span className="card-gold-rule"/>
-                </div>
+              <article className="journey-card">
+                <div className="journey-photo"><img src="/images/journey-property-booking.webp" alt="Home keys being handed over in front of a house"/><span className="journey-number">04</span></div>
+                <div className="journey-card-body"><div className="journey-card-title"><KeyRound/><h3>Property Booking</h3></div><p>Once approved, complete the booking process and take the next step toward your new home.</p><i/></div>
               </article>
             </div>
-
-            <div className="process-bottom">
+            <div className="journey-footer">
               <h2>Your New Home Is Just Four Steps Away.</h2>
               <p>We make renting simple, transparent, and convenient from application to move-in.</p>
             </div>
@@ -213,7 +222,17 @@ function App() {
               <div className="aside-rule"/>
               <div className="aside-detail"><ShieldCheck/><span><b>Your information matters</b><small>Only provide information requested in this application. Do not enter your Social Security number.</small></span></div>
               <div className="aside-detail"><FileText/><span><b>Documents are optional now</b><small>You may bring hard copies or digital copies to your property tour or appointment.</small></span></div>
-              <div className="fee-card"><small>APPLICATION FEE</small><strong>$9<span>.00</span></strong><small>One-time fee per application</small></div>
+              <div className="aside-welcome-card">
+                <div className="welcome-icon"><Home size={22}/></div>
+                <div className="welcome-kicker">A FRESH START</div>
+                <h3>Your next chapter<br/><em>starts here.</em></h3>
+                <p>Every move begins with a plan. We’re here to make your application feel clear, simple, and supported.</p>
+                <div className="welcome-points">
+                  <div><ClipboardList size={16}/><span>Share a few details</span></div>
+                  <div><ShieldCheck size={16}/><span>Apply with confidence</span></div>
+                  <div><CalendarDays size={16}/><span>Get ready for your next step</span></div>
+                </div>
+              </div>
             </aside>
 
             <div className="form-panel">
@@ -234,7 +253,6 @@ function App() {
                 <div className="form-section-label"><Building2/> <span>02 / Property preferences</span></div>
                 <div className="field-grid">
                   <label className="field full"><span>Property address or listing <b>*</b></span><input name="propertyAddress" value={form.propertyAddress} onChange={update} placeholder="Enter the property address you are applying for" required maxLength="240"/></label>
-                  {form.propertyAddress.trim() && <div className="property-map field full"><span>Property location preview</span><iframe title="Property location map" src={`https://maps.google.com/maps?q=${encodeURIComponent(form.propertyAddress)}&output=embed`} loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen/><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(form.propertyAddress)}`} target="_blank" rel="noreferrer">Open this location in Google Maps <ArrowRight size={14}/></a></div>}
                   <label className="field"><span>Bedrooms</span><select name="bedrooms" value={form.bedrooms} onChange={update}><option value="Studio">Studio</option>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n} {n===1?'Bedroom':'Bedrooms'}</option>)}</select></label>
                   <label className="field"><span>Bathrooms</span><select name="bathrooms" value={form.bathrooms} onChange={update}>{['1','1.5','2','2.5','3','3.5','4+'].map(n=><option key={n} value={n}>{n} {n==='1'?'Bathroom':'Bathrooms'}</option>)}</select></label>
                   <label className="field"><span>Preferred move-in date</span><input type="date" name="moveDate" value={form.moveDate} onChange={update}/></label>
@@ -264,26 +282,6 @@ function App() {
           </div>
         </section>
 
-        <section className="ask-section section" id="ask-question">
-          <div className="container ask-layout">
-            <div className="ask-intro"><div className="eyebrow">WE ARE HERE TO HELP</div><h2>Ask a question<br/><em>about a property.</em></h2><p>Need more information before applying? Send us your question and our team can follow up using the contact details you provide.</p></div>
-            <div className="ask-panel">
-              <h3>Property inquiry</h3>
-              {questionNotice && <div className={questionNotice.startsWith('Thank you') ? 'notice success' : 'notice'}>{questionNotice}</div>}
-              <form onSubmit={submitQuestion}>
-                <div className="field-grid">
-                  <label className="field full"><span>Full name <b>*</b></span><input value={questionForm.fullName} onChange={e=>setQuestionForm({...questionForm,fullName:e.target.value})} required maxLength="120" placeholder="Your name"/></label>
-                  <label className="field"><span>Phone number <b>*</b></span><input type="tel" value={questionForm.phone} onChange={e=>setQuestionForm({...questionForm,phone:e.target.value})} required maxLength="30" placeholder="Your phone number"/></label>
-                  <label className="field"><span>Email address <b>*</b></span><input type="email" value={questionForm.email} onChange={e=>setQuestionForm({...questionForm,email:e.target.value})} required maxLength="180" placeholder="you@example.com"/></label>
-                  <label className="field full"><span>Property address <b>*</b></span><input value={questionForm.propertyAddress} onChange={e=>setQuestionForm({...questionForm,propertyAddress:e.target.value})} required maxLength="240" placeholder="Which property is your question about?"/></label>
-                  <label className="field full"><span>Your question <b>*</b></span><textarea value={questionForm.question} onChange={e=>setQuestionForm({...questionForm,question:e.target.value})} required maxLength="2000" rows="5" placeholder="Type your question here..."/></label>
-                </div>
-                <div className="ask-submit"><button className="button button-navy" type="submit" disabled={questionBusy}>{questionBusy ? 'Submitting…' : 'Submit question'} <ArrowRight size={17}/></button><small>Your question will be securely saved for our team. No email notification is sent.</small></div>
-              </form>
-            </div>
-          </div>
-        </section>
-
         <section className="faq section" id="faq"><div className="container faq-layout"><div><div className="eyebrow">GOOD TO KNOW</div><h2>A few helpful<br/><em>answers.</em></h2></div><div className="faq-items">
           <details><summary>Do I need to create an account? <ChevronDown/></summary><p>No. You can complete the rental application without creating an account or logging in.</p></details>
           <details><summary>Do I have to upload my ID and income proof now? <ChevronDown/></summary><p>No. Uploading documents is optional at this stage. You may bring hard copies or digital copies to your property tour or appointment if requested.</p></details>
@@ -293,6 +291,15 @@ function App() {
       </main>
 
       <footer className="footer"><div className="container footer-main"><div className="brand footer-brand"><span className="brand-mark"><Home size={22}/></span><span><strong>HomeLife</strong><small>REALTY</small></span></div><p>A thoughtful start to finding your next place.</p><div className="footer-contact"><span><MapPin/> Seattle, Washington, USA</span><span><Phone/> (206) 555-0147</span><span><Mail/> propertymanagement.us78@gmail.com</span></div></div><div className="container footer-bottom"><span>© {new Date().getFullYear()} HomeLife Realty. All rights reserved.</span><span>Rental application · Privacy · Terms</span></div></footer>
+      <div className="chat-widget">
+        {chatOpen && <section className="chat-panel" aria-label="HomeLife AI chat">
+          <div className="chat-heading"><span className="chat-avatar"><Bot size={20}/></span><div><b>HomeLife AI Assistant</b><small>Application & property-tour help</small></div><button type="button" onClick={() => setChatOpen(false)} aria-label="Close chat"><X size={18}/></button></div>
+          <div className="chat-messages" aria-live="polite">{chatMessages.map((item, index) => <div key={index} className={`chat-message ${item.role}`}>{item.content}</div>)}{chatBusy && <div className="chat-message assistant">Thinking…</div>}</div>
+          <form className="chat-compose" onSubmit={sendChatMessage}><input value={chatInput} onChange={e => setChatInput(e.target.value)} placeholder="Ask about applications or tours…" aria-label="Your message" maxLength={1000}/><button type="submit" disabled={chatBusy || !chatInput.trim()} aria-label="Send message"><Send size={17}/></button></form>
+          <div className="chat-disclaimer">Please don't share payment details, passwords, or Social Security numbers.</div>
+        </section>}
+        <button className="chat-launcher" type="button" onClick={() => setChatOpen(!chatOpen)} aria-label={chatOpen ? 'Close AI assistant' : 'Chat with AI assistant'}>{chatOpen ? <X/> : <><MessageCircle/><span>Ask HomeLife AI</span></>}</button>
+      </div>
     </div>
   )
 }
