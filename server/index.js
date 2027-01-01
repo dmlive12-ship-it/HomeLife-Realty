@@ -14,6 +14,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(__dirname, '..')
 const app = express()
 const PORT = process.env.PORT || 4242
+const APPLICATION_FEE_CENTS = 1900
 const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null
 const supabaseReady = Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY)
 const supabase = supabaseReady
@@ -83,9 +84,9 @@ app.post('/api/stripe-webhook', express.raw({ type: 'application/json' }), async
   try {
     if (event.type === 'checkout.session.completed') {
       const session = event.data.object
-      if (session.payment_status === 'paid') {
+      if (session.payment_status === 'paid' && session.currency === 'usd' && session.amount_total === APPLICATION_FEE_CENTS && session.metadata?.feeCurrency === 'usd') {
         const { error } = await supabase.from('rental_applications').update({
-          status: 'Paid - pending review', amount_paid_cents: session.amount_total || 900,
+          status: 'Paid - pending review', amount_paid_cents: session.amount_total ?? APPLICATION_FEE_CENTS,
           stripe_checkout_session_id: session.id, stripe_payment_intent_id: session.payment_intent || null,
           paid_at: new Date().toISOString(), updated_at: new Date().toISOString()
         }).eq('application_id', session.metadata?.applicationId)
@@ -103,10 +104,47 @@ app.use(express.json())
 app.use(cors({ origin: process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',') : true }))
 app.get('/api/health', (_req, res) => res.json({ ok: true, stripeConfigured: Boolean(stripe), supabaseConfigured: supabaseReady, demoMode: process.env.DEMO_MODE === 'true' }))
 
+
+// AI website assistant. Keep the API key on the server; never expose it to the browser.
+app.post('/api/chat', async (req, res) => {
+  const apiKey = process.env.OPENAI_API_KEY
+  if (!apiKey) return res.status(503).json({ error: 'The AI assistant is not configured yet. Please contact the HomeLife Realty team.' })
+  const incoming = Array.isArray(req.body?.messages) ? req.body.messages.slice(-10) : []
+  const messages = incoming
+    .filter(item => item && ['user', 'assistant'].includes(item.role) && typeof item.content === 'string')
+    .map(item => ({ role: item.role, content: item.content.slice(0, 1000) }))
+  if (!messages.length || messages[messages.length - 1].role !== 'user') {
+    return res.status(400).json({ error: 'Please enter a message.' })
+  }
+  const systemPrompt = `You are the HomeLife Realty website assistant. Be warm, professional, concise, and helpful. Help visitors understand the application process and property-tour next steps. If someone wants to apply, direct them to the application form on this website (#apply) and encourage them to enter accurate, truthful information. Important: the form currently visible on this website is a RESIDENTIAL RENTAL APPLICATION; do not call it a buyer application or claim that a separate buyer application form exists. If a visitor specifically wants to buy a property or asks for a buyer application, explain politely that the team can help with the next steps and ask them to leave accurate contact information through the site's contact/application route or contact the team. If someone asks for a property tour or showing, say: “Please complete the application with accurate information. Our team will contact you to discuss your property tour and the next steps.” Never promise a tour, approval, property availability, a response time, or that a team member has already contacted them. Do not invent listings, fees, policies, or contact details. The website currently displays a $19 USD rental application fee; refer to it only when relevant and advise visitors to review the terms. Never request Social Security numbers, passwords, full card details, or other highly sensitive information. For questions outside the information available, say the HomeLife Realty team can clarify.`
+  try {
+    const upstream = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: process.env.OPENAI_MODEL || 'gpt-4o-mini', temperature: 0.4, max_tokens: 350,
+        messages: [{ role: 'system', content: systemPrompt }, ...messages] })
+    })
+    const data = await upstream.json()
+    if (!upstream.ok) {
+      console.error('OpenAI chat error:', data.error?.message || upstream.status)
+      return res.status(502).json({ error: 'The assistant could not respond right now. Please try again shortly.' })
+    }
+    const reply = data.choices?.[0]?.message?.content?.trim()
+    if (!reply) return res.status(502).json({ error: 'The assistant returned an empty response. Please try again.' })
+    res.json({ reply })
+  } catch (error) {
+    console.error('AI assistant request failed:', error.message)
+    res.status(502).json({ error: 'The assistant is temporarily unavailable. Please try again.' })
+  }
+})
+
 app.post('/api/create-checkout-session', upload.array('documents', 4), async (req, res) => {
   const body = req.body || {}
-  if (!body.fullName || !body.email || !body.phone || !body.propertyAddress) {
+  if (![body.fullName, body.email, body.phone, body.propertyAddress].every(value => typeof value === 'string' && value.trim())) {
     return res.status(400).json({ error: 'Please complete all required fields.' })
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body.email).trim())) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' })
   }
   if (!supabase) return res.status(503).json({ error: 'Supabase is not configured yet. Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to your local .env file.' })
 
@@ -127,10 +165,10 @@ app.post('/api/create-checkout-session', upload.array('documents', 4), async (re
 
     const session = await stripe.checkout.sessions.create({
       mode: 'payment', customer_email: application.email,
-      line_items: [{ price_data: { currency: 'usd', product_data: { name: 'HomeLife Realty Rental Application Fee' }, unit_amount: 900 }, quantity: 1 }],
+      line_items: [{ price_data: { currency: 'usd', product_data: { name: 'HomeLife Realty Rental Application Fee' }, unit_amount: APPLICATION_FEE_CENTS }, quantity: 1 }],
       success_url: `${process.env.APP_URL || 'http://localhost:5173'}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${process.env.APP_URL || 'http://localhost:5173'}/?payment=cancelled`,
-      metadata: { applicationId: application.id }
+      metadata: { applicationId: application.id, feeCurrency: 'usd', feeAmountCents: String(APPLICATION_FEE_CENTS) }
     })
     const { error } = await supabase.from('rental_applications').update({ stripe_checkout_session_id: session.id, updated_at: new Date().toISOString() }).eq('application_id', application.id)
     if (error) throw error
@@ -152,6 +190,23 @@ app.get('/api/admin/applications', async (req, res) => {
   res.json(data)
 })
 
+app.use((err, _req, res, next) => {
+  if (res.headersSent) return next(err)
+  if (err instanceof multer.MulterError) {
+    const message = err.code === 'LIMIT_FILE_SIZE'
+      ? 'Each document must be 5 MB or smaller.'
+      : err.code === 'LIMIT_FILE_COUNT'
+        ? 'You can upload up to 4 documents.'
+        : 'The uploaded documents could not be processed.'
+    return res.status(400).json({ error: message })
+  }
+  if (err) {
+    console.error('Request error:', err.message)
+    return res.status(400).json({ error: err.message || 'The request could not be processed.' })
+  }
+  next()
+})
+
 app.use(express.static(path.join(root, 'dist')))
 app.get('*', (_req, res) => {
   const index = path.join(root, 'dist', 'index.html')
@@ -159,5 +214,14 @@ app.get('*', (_req, res) => {
   else res.status(200).send('HomeLife Realty API is running. Start the Vite dev server with npm run dev.')
 })
 function requireDist(file) { return fs.existsSync(file) }
+
+// Start the Express API during local development. Vercel imports this file
+// as a serverless handler, so it must not open a separate listening port there.
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+if (isDirectRun && process.env.VERCEL !== '1') {
+  app.listen(PORT, () => {
+    console.log(`HomeLife API listening at http://localhost:${PORT}`)
+  })
+}
 
 export default app
