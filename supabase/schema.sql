@@ -47,3 +47,32 @@ on conflict (id) do update set
 
 -- Do not add storage policies for anon/authenticated users.
 -- The backend service_role key can upload privately and bypasses RLS.
+
+
+-- Public property listings managed by the site owner through the password-protected admin page.
+create table if not exists public.properties (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  address text not null,
+  description text not null default '',
+  rent numeric(12,2) not null default 0,
+  beds text not null default '—',
+  baths text not null default '—',
+  area text not null default '',
+  status text not null default 'Available' check (status in ('Available','Rented','Pending')),
+  photos jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists properties_created_at_idx on public.properties (created_at desc);
+alter table public.properties enable row level security;
+revoke all on public.properties from anon, authenticated;
+grant all on public.properties to service_role;
+
+-- Property photos are intentionally public so visitors can view listings without an account.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('property-images', 'property-images', true, 8388608, array['image/jpeg','image/png','image/webp'])
+on conflict (id) do update set
+  public = true,
+  file_size_limit = 8388608,
+  allowed_mime_types = array['image/jpeg','image/png','image/webp'];

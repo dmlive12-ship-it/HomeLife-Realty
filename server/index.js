@@ -30,6 +30,23 @@ const upload = multer({
   }
 })
 
+const propertyImageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 8 * 1024 * 1024, files: 12 },
+  fileFilter: (_req, file, cb) => {
+    const allowed = ['image/jpeg', 'image/png', 'image/webp']
+    cb(allowed.includes(file.mimetype) ? null : new Error('Property photos must be JPG, PNG, or WEBP.'), allowed.includes(file.mimetype))
+  }
+})
+
+function requireAdmin(req, res, next) {
+  const password = process.env.ADMIN_PASSWORD
+  if (!password || password === 'change-this-to-a-long-random-password' || req.headers['x-admin-password'] !== password) {
+    return res.status(401).json({ error: 'Admin password is missing or incorrect.' })
+  }
+  next()
+}
+
 function clean(value, max = 240) { return String(value || '').trim().slice(0, max) }
 function makeApplication(body) {
   return {
@@ -103,6 +120,91 @@ app.post('/api/stripe-webhook', express.raw({ type: 'application/json' }), async
 app.use(express.json())
 app.use(cors({ origin: process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',') : true }))
 app.get('/api/health', (_req, res) => res.json({ ok: true, stripeConfigured: Boolean(stripe), supabaseConfigured: supabaseReady, demoMode: process.env.DEMO_MODE === 'true' }))
+
+function propertyPayload(body, photos) {
+  return {
+    title: clean(body.title, 140),
+    address: clean(body.address, 240),
+    description: clean(body.description, 2000),
+    rent: Math.max(0, Number(body.rent) || 0),
+    beds: clean(body.beds, 20),
+    baths: clean(body.baths, 20),
+    area: clean(body.area, 40),
+    status: ['Available', 'Rented', 'Pending'].includes(body.status) ? body.status : 'Available',
+    photos
+  }
+}
+
+async function uploadPropertyPhotos(files = []) {
+  const photos = []
+  for (const file of files) {
+    const ext = file.mimetype === 'image/png' ? '.png' : file.mimetype === 'image/webp' ? '.webp' : '.jpg'
+    const storagePath = `properties/${crypto.randomUUID()}${ext}`
+    const { error } = await supabase.storage.from('property-images').upload(storagePath, file.buffer, {
+      contentType: file.mimetype, upsert: false
+    })
+    if (error) throw error
+    const { data } = supabase.storage.from('property-images').getPublicUrl(storagePath)
+    photos.push({ url: data.publicUrl, path: storagePath })
+  }
+  return photos
+}
+
+app.get('/api/properties', async (_req, res) => {
+  if (!supabase) return res.status(503).json({ error: 'Property listings require Supabase configuration.' })
+  const { data, error } = await supabase.from('properties').select('*').order('created_at', { ascending: false })
+  if (error) return res.status(500).json({ error: 'Could not load property listings.' })
+  res.json(data || [])
+})
+
+app.post('/api/admin/verify', requireAdmin, (_req, res) => res.json({ ok: true }))
+
+app.post('/api/admin/properties', requireAdmin, propertyImageUpload.array('photos', 12), async (req, res) => {
+  if (!supabase) return res.status(503).json({ error: 'Supabase is not configured.' })
+  if (!req.body.title || !req.body.address) return res.status(400).json({ error: 'Property title and address are required.' })
+  try {
+    const photos = await uploadPropertyPhotos(req.files || [])
+    const payload = propertyPayload(req.body, photos)
+    if (!payload.photos.length) return res.status(400).json({ error: 'Please upload at least one property photo.' })
+    const { data, error } = await supabase.from('properties').insert(payload).select('*').single()
+    if (error) throw error
+    res.status(201).json(data)
+  } catch (error) {
+    console.error('Property create error:', error.message)
+    res.status(500).json({ error: 'Could not save this property. Check the property-images storage bucket and properties table.' })
+  }
+})
+
+app.put('/api/admin/properties/:id', requireAdmin, propertyImageUpload.array('photos', 12), async (req, res) => {
+  if (!supabase) return res.status(503).json({ error: 'Supabase is not configured.' })
+  try {
+    let existingPhotos = []
+    try { existingPhotos = JSON.parse(req.body.existingPhotos || '[]') } catch {}
+    const newPhotos = await uploadPropertyPhotos(req.files || [])
+    const payload = propertyPayload(req.body, [...existingPhotos, ...newPhotos])
+    const { data, error } = await supabase.from('properties').update({ ...payload, updated_at: new Date().toISOString() }).eq('id', req.params.id).select('*').single()
+    if (error) throw error
+    res.json(data)
+  } catch (error) {
+    console.error('Property update error:', error.message)
+    res.status(500).json({ error: 'Could not update this property.' })
+  }
+})
+
+app.delete('/api/admin/properties/:id', requireAdmin, async (req, res) => {
+  if (!supabase) return res.status(503).json({ error: 'Supabase is not configured.' })
+  const { data: property, error: readError } = await supabase.from('properties').select('photos').eq('id', req.params.id).single()
+  if (readError) return res.status(404).json({ error: 'Property not found.' })
+  const paths = (property.photos || []).map(photo => photo.path).filter(Boolean)
+  if (paths.length) {
+    const { error: storageError } = await supabase.storage.from('property-images').remove(paths)
+    if (storageError) console.error('Property image cleanup warning:', storageError.message)
+  }
+  const { error } = await supabase.from('properties').delete().eq('id', req.params.id)
+  if (error) return res.status(500).json({ error: 'Could not delete this property.' })
+  res.json({ ok: true })
+})
+
 
 
 // AI website assistant. Keep the API key on the server; never expose it to the browser.

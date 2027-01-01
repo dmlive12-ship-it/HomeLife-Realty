@@ -48,3 +48,14 @@ SUPABASE_STORAGE_BUCKET=rental-application-documents
 - Live payment চালুর আগে Stripe account verification, refund policy, application-fee disclosure, privacy policy, fair-housing compliance, data retention/deletion, backup, এবং secure admin access যাচাই করুন।
 - এই starter background screening/credit report চালায় না। Credit score applicant-এর self-reported estimate মাত্র। SSN বা full government ID number form-এ দেবেন না।
 - কোনো বাস্তব Seattle office street address বা business phone যাচাই ছাড়া দাবি করা হয়নি। `(206) 555-0147` public launch-এর আগে যাচাই করুন।
+
+
+## 5. Property Listing ও Admin Dashboard (নতুন)
+1. Supabase Dashboard → SQL Editor-এ `supabase/schema.sql`-এর সম্পূর্ণ SQL আবার Run করুন। এতে `properties` table এবং public `property-images` bucket তৈরি হবে; পুরোনো rental application table অক্ষত থাকবে।
+2. `.env` ফাইলে `ADMIN_PASSWORD`-কে নিজের দীর্ঘ, শক্তিশালী password দিয়ে বদলান। উদাহরণ password হিসেবে নিচের placeholder ব্যবহার করবেন না।
+3. Website-এর নিচের navigation থেকে **Admin** খুলুন এবং Admin password দিয়ে প্রবেশ করুন।
+4. Property title, address, rent, beds, baths, area, description এবং সর্বোচ্চ ১২টি JPG/PNG/WEBP ছবি upload করে **Publish Property** চাপুন।
+5. Buyer-এর Listings পেজে সব Property দেখা যাবে। ছবিতে চাপলে gallery খুলবে; Apply Now চাপলে application form-এ সেই property address নিজে থেকেই বসে যাবে। Buyer login লাগবে না।
+6. Admin panel থেকে listing Edit/Delete করা যাবে। Delete করলে database record এবং Supabase Storage-এর ছবিও মুছে যাবে।
+
+**গুরুত্বপূর্ণ:** `ADMIN_PASSWORD` অবশ্যই server-side `.env` বা hosting environment variables-এ রাখবেন। Supabase `service_role` key কখনো frontend-এ রাখবেন না। Property photos public, কারণ Buyer-দের login ছাড়া দেখতে হবে; private applicant documents আগের মতোই private থাকবে।
