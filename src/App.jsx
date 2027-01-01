@@ -3,7 +3,7 @@ import {
   ArrowRight, Check, ChevronDown, ClipboardList, FileText, Home, KeyRound,
   Mail, MapPin, Menu, Phone, ShieldCheck, UploadCloud, X, BedDouble, Bath,
   Building2, CalendarDays, CircleDollarSign, Clock3, CreditCard, UserRound,
-  Bot, Send, MessageCircle, ExternalLink
+  Bot, Send, MessageCircle, ExternalLink, Search
 } from 'lucide-react'
 
 const properties = [
@@ -36,9 +36,15 @@ function App() {
   const [form, setForm] = useState(initial)
   const [files, setFiles] = useState([])
   const [menuOpen, setMenuOpen] = useState(false)
+  const [activePage, setActivePage] = useState('home')
+  const [searchTerm, setSearchTerm] = useState('')
+  const [selectedProperty, setSelectedProperty] = useState(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [applicationId, setApplicationId] = useState('')
+  const [applicationSubmitted, setApplicationSubmitted] = useState(() => {
+    try { return window.sessionStorage.getItem('hlr-application-submitted') === 'yes' } catch { return false }
+  })
   const [agreed, setAgreed] = useState(false)
   const [newYearOpen, setNewYearOpen] = useState(true)
   const [chatOpen, setChatOpen] = useState(false)
@@ -77,10 +83,16 @@ function App() {
       selectedFiles.forEach(file => body.append('documents', file))
       const response = await fetch('/api/create-checkout-session', { method: 'POST', body })
       const data = await readApiResponse(response)
-      if (data.url) window.location.href = data.url
+      if (data.url) {
+        setApplicationSubmitted(true)
+        try { window.sessionStorage.setItem('hlr-application-submitted', 'yes') } catch {}
+        window.location.href = data.url
+      }
       else if (data.demo) {
         setApplicationId(data.applicationId)
-        setNotice('Demo application completed. No payment was taken. Configure Stripe test keys for checkout testing.')
+        setApplicationSubmitted(true)
+        try { window.sessionStorage.setItem('hlr-application-submitted', 'yes') } catch {}
+        setNotice('Demo application completed. No payment was taken. Configure Stripe test keys on the server to test the $19 USD checkout.')
         window.scrollTo({ top: 0, behavior: 'smooth' })
       }
     } catch (err) {
@@ -113,114 +125,57 @@ function App() {
   const params = new URLSearchParams(window.location.search)
   const paid = params.get('payment') === 'success'
   const cancelled = params.get('payment') === 'cancelled'
+  const goTo = (page) => { setActivePage(page); setMenuOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const demoProperties = [
+    { id: 1, title: 'Modern 3BHK Apartment', address: '123 Dream Street, New York, NY', beds: 3, baths: 2, area: '1,800 sqft', rent: 2500, image: 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1400&q=85' },
+    { id: 2, title: 'Contemporary Family Home', address: '48 Lakeview Avenue, Seattle, WA', beds: 4, baths: 3, area: '2,250 sqft', rent: 3200, image: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1400&q=85' },
+    { id: 3, title: 'Luxury Garden Residence', address: '76 Garden Lane, Bellevue, WA', beds: 2, baths: 2, area: '1,420 sqft', rent: 2200, image: 'https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=1400&q=85' }
+  ]
+  const filteredProperties = demoProperties.filter(p => `${p.title} ${p.address}`.toLowerCase().includes(searchTerm.toLowerCase()))
+  const applyForProperty = (property) => { setForm(current => ({ ...current, propertyAddress: property.address, bedrooms: String(property.beds), bathrooms: String(property.baths) })); setSelectedProperty(property); goTo('apply') }
 
   return (
     <div className="site-shell">
-      {newYearOpen && <div className="newyear-overlay" role="dialog" aria-modal="true" aria-labelledby="newyear-title">
-        <div className="newyear-card">
-          <button className="newyear-close" type="button" onClick={() => setNewYearOpen(false)} aria-label="Close New Year greeting"><X size={20}/></button>
-          <div className="fireworks" aria-hidden="true"><span className="firework fw-one"/><span className="firework fw-two"/><span className="firework fw-three"/></div>
-          <div className="newyear-kicker">A SPECIAL GREETING FROM HOMELIFE REALTY</div>
-          <div className="newyear-year">2027</div>
-          <h2 id="newyear-title">Happy New Year!</h2>
-          <p className="newyear-tagline">A new year. A new beginning. A place to call home.</p>
-          <p className="newyear-message">May the year ahead bring you joy, fresh opportunities, beautiful memories, and a place where you feel truly at home.</p>
-          <div className="newyear-signoff">With warm wishes, <strong>HomeLife Realty</strong></div>
-          <button className="button button-gold newyear-cta" type="button" onClick={() => setNewYearOpen(false)}>Explore HomeLife Realty <ArrowRight size={16}/></button>
-          <div className="newyear-footnote">Wishing you a bright and wonderful 2027</div>
-        </div>
-      </div>}
-      <div className="topline"><div className="container topline-inner"><span>Thoughtful rentals. A better way home.</span><span className="top-contact"><Phone size={13}/> (206) 555-0147 <i/> <Mail size={13}/> propertymanagement.us78@gmail.com</span></div></div>
-      <header className="header">
-        <div className="container nav">
-          <a className="brand" href="#home" aria-label="HomeLife Realty home">
-            <span className="brand-mark"><Home size={22}/></span>
-            <span><strong>HomeLife</strong><small>REALTY</small></span>
-          </a>
-          <button className="menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle navigation">{menuOpen ? <X/> : <Menu/>}</button>
-          <nav className={menuOpen ? 'nav-links open' : 'nav-links'}>
-            <a href="#about" onClick={() => setMenuOpen(false)}>About</a>
-            <a href="#process" onClick={() => setMenuOpen(false)}>How it works</a>
-            <a href="#faq" onClick={() => setMenuOpen(false)}>FAQs</a>
-            <a className="nav-cta" href="#apply" onClick={() => setMenuOpen(false)}>Apply now <ArrowRight size={15}/></a>
-          </nav>
-        </div>
+      <header className="mobile-header">
+        <button className="brand-logo" onClick={() => goTo('home')} aria-label="HomeLife Realty home">
+          <span className="logo-roof"><Home size={30}/></span><span className="logo-type"><strong>Home<span>Life</span></strong><small>R E A L T Y</small></span>
+        </button>
+        <button className="menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle navigation">{menuOpen ? <X/> : <Menu/>}</button>
+        {menuOpen && <nav className="mobile-menu"><button onClick={() => goTo('home')}>Home</button><button onClick={() => goTo('listings')}>Listings</button><button onClick={() => goTo('apply')}>Apply</button><button onClick={() => goTo('contact')}>Contact</button></nav>}
       </header>
-      <div className="newyear-banner" aria-label="Happy New Year 2027"><span>✦</span> HAPPY NEW YEAR <strong>2027</strong><span>✦</span><small>Wishing you a beautiful place to call home</small></div>
 
       <main>
-        <section className="hero" id="home">
-          <div className="hero-photo"/>
-          <div className="hero-shade"/>
-          <div className="container hero-content">
-            <div className="eyebrow light"><span/> SEATTLE AREA RENTAL APPLICATIONS</div>
-            <h1>A place to call<br/><em>your own.</em></h1>
-            <p>A clear, straightforward rental application experience, designed to help you take the next step toward home.</p>
-            <a href="#apply" className="button button-gold">Start your application <ArrowRight size={17}/></a>
-            <div className="hero-note"><ShieldCheck size={16}/> Secure checkout · No account required</div>
-          </div>
-          <div className="hero-stamp"><span>H</span><small>HOME<br/>STARTS<br/>HERE</small></div>
-        </section>
-
-        <section className="trust-strip">
-          <div className="container trust-grid">
-            <div><ShieldCheck/><span><b>Simple process</b><small>Clear steps from start to finish</small></span></div>
-            <div><Clock3/><span><b>Apply on your time</b><small>Complete online, no login needed</small></span></div>
-            <div><CreditCard/><span><b>Secure payment</b><small>$9 application fee via checkout</small></span></div>
-          </div>
-        </section>
-
-        <section className="intro section" id="about">
-          <div className="container intro-grid">
-            <div><div className="eyebrow">WELCOME TO HOMELIFE REALTY</div><h2>Moving forward<br/>should feel <em>simple.</em></h2></div>
-            <div className="intro-copy"><p>Finding a home is a meaningful step. Our application is designed to make the first part feel more manageable: share a few details, tell us what you're looking for, and complete the application fee securely.</p><a className="text-link" href="#apply">Begin your application <ArrowRight size={16}/></a></div>
-          </div>
-        </section>
-
-        <section className="process section" id="process">
-          <div className="container">
-            <div className="section-heading centered"><div className="eyebrow">A CLEAR PATH FORWARD</div><h2>Three steps to get <em>started.</em></h2><p>No account creation required. Complete the form when you're ready.</p></div>
-            <div className="steps">
-              <article><span className="step-number">01</span><ClipboardList/><h3>Share your details</h3><p>Tell us how to reach you and which home you're interested in.</p></article>
-              <article><span className="step-number">02</span><CreditCard/><h3>Complete checkout</h3><p>Pay the $9 application fee through secure Stripe Checkout.</p></article>
-              <article><span className="step-number">03</span><KeyRound/><h3>Next steps</h3><p>Keep your confirmation and bring any requested documents to your tour or appointment.</p></article>
+        {activePage === 'home' && <>
+          <section className="hero-home">
+            <div className="hero-overlay"/>
+            <div className="hero-copy">
+              <h1>Premium<br/>Rental Homes<br/><em>in Your City</em></h1>
+              <p>Apply easily. Move happily.</p>
+              <form className="hero-search" onSubmit={e => { e.preventDefault(); goTo('listings') }}>
+                <Search size={23}/><input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Search for rentals..." aria-label="Search rentals"/><button type="submit">Search</button>
+              </form>
             </div>
-          </div>
-        </section>
+          </section>
 
-        <section className="journey-section" id="journey">
-          <div className="container">
-            <div className="journey-heading">
-              <div className="journey-ornament"><span/><Home size={34}/><span/></div>
-              <h2>How It Works – Your Journey to a New Home</h2>
-              <p>Our simple, transparent rental process makes finding and securing your next home easy.</p>
-            </div>
-            <div className="journey-grid">
-              <article className="journey-card">
-                <div className="journey-photo"><img src="/images/journey-application.webp" alt="Rental application paperwork on a desk"/><span className="journey-number">01</span></div>
-                <div className="journey-card-body"><div className="journey-card-title"><ClipboardList/><h3>Submit Your Application</h3></div><p>Complete your rental application with your personal and housing details.</p><i/></div>
-              </article>
-              <article className="journey-card">
-                <div className="journey-photo"><img src="/images/journey-property-tour.webp" alt="Real estate agent showing a home to prospective renters"/><span className="journey-number">02</span></div>
-                <div className="journey-card-body"><div className="journey-card-title"><Home/><h3>Schedule a Property Tour</h3></div><p>Explore your preferred property and experience your potential new home.</p><i/></div>
-              </article>
-              <article className="journey-card">
-                <div className="journey-photo"><img src="/images/journey-screening.webp" alt="Property professional reviewing application documents"/><span className="journey-number">03</span></div>
-                <div className="journey-card-body"><div className="journey-card-title"><ShieldCheck/><h3>Screening &amp; Credit Check</h3></div><p>Our team reviews your application and conducts the required screening with your authorization.</p><i/></div>
-              </article>
-              <article className="journey-card">
-                <div className="journey-photo"><img src="/images/journey-property-booking.webp" alt="Home keys being handed over in front of a house"/><span className="journey-number">04</span></div>
-                <div className="journey-card-body"><div className="journey-card-title"><KeyRound/><h3>Property Booking</h3></div><p>Once approved, complete the booking process and take the next step toward your new home.</p><i/></div>
-              </article>
-            </div>
-            <div className="journey-footer">
-              <h2>Your New Home Is Just Four Steps Away.</h2>
-              <p>We make renting simple, transparent, and convenient from application to move-in.</p>
-            </div>
-          </div>
-        </section>
+          <section className="home-listings section-wrap">
+            <div className="section-title-row"><div><span className="gold-dash"/><h2>Available Rental Properties</h2></div><button className="view-all" onClick={() => goTo('listings')}>View All <ArrowRight size={19}/></button></div>
+            <PropertyCard property={{ id: 1, title: 'Modern 3BHK Apartment', address: '123 Dream Street, New York, NY', beds: 3, baths: 2, area: '1,800 sqft', rent: 2500, image: 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1400&q=85' }} onApply={applyForProperty}/>
+          </section>
 
-        <section className="application-section section" id="apply">
+          <section className="location-promo"><div className="pin-large"><MapPin size={34}/></div><div><h3>Prime Location</h3><p>Easy access to schools, workplaces<br/>and public transport.</p></div><div className="mini-map"><span className="map-pin-dot">●</span><button onClick={() => goTo('listings')}>View on Map <ArrowRight size={15}/></button></div></section>
+          <section className="secure-apply"><div className="secure-lock"><ShieldCheck size={38}/></div><div><h3>Secure &amp; Simple Application</h3><p>Your information is safe with us.</p></div><button onClick={() => goTo('apply')}>Apply Now <ArrowRight size={17}/></button></section>
+        </>}
+
+        {activePage === 'listings' && <section className="listing-page section-wrap">
+          <div className="page-heading"><span className="gold-dash"/><h1>Available Rental Properties</h1><p>Explore homes and apartments available for rent.</p></div>
+          <div className="listing-search"><Search size={20}/><input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Search by property or location..."/></div>
+          <div className="property-grid">{filteredProperties.map(property => <PropertyCard key={property.id} property={property} onApply={applyForProperty}/>)}</div>
+          {filteredProperties.length === 0 && <p className="empty-results">No properties match your search. Try another location.</p>}
+        </section>}
+
+        {activePage === 'apply' && <>
+          <section className="apply-page-heading"><span className="gold-dash"/><h1>Rental Application</h1><p>Complete your application to take the next step toward your new home.</p>{selectedProperty && <div className="selected-property-note">Applying for: <strong>{selectedProperty.title}</strong> — {selectedProperty.address}</div>}</section>
+                  <section className="application-section section" id="apply">
           <div className="container application-layout">
             <aside className="apply-aside">
               <div className="eyebrow light">YOUR NEXT CHAPTER</div>
@@ -334,24 +289,25 @@ function App() {
                 </div>
                 <div className="document-note"><ShieldCheck/><p><b>You do not need to upload documents now.</b> You may bring a hard copy or a digital/soft copy of your government-issued ID and proof of income to your property tour or appointment if requested. Never email sensitive documents unless we provide a verified secure method.</p></div>
 
-                <label className="consent"><input type="checkbox" checked={agreed} onChange={e=>setAgreed(e.target.checked)}/><span>I confirm the information provided is accurate to the best of my knowledge. I understand the $9 application fee and will review the applicable terms before payment. <b>*</b></span></label>
-                <div className="submit-row"><div><strong>$9.00</strong><small>Secure payment on next step</small></div><button className="button button-navy" type="submit" disabled={busy}>{busy?'Please wait…':'Continue to payment'} <ArrowRight size={17}/></button></div>
-                <p className="secure-caption"><ShieldCheck size={14}/> Card details are entered on Stripe-hosted checkout, not on this website.</p>
+                <label className="consent"><input type="checkbox" checked={agreed} onChange={e=>setAgreed(e.target.checked)}/><span>I confirm the information provided is accurate to the best of my knowledge. I understand the $19 USD application fee and will review the applicable terms before payment. <b>*</b></span></label>
+                <div className="submit-row"><div><strong>$19 USD</strong><small>Secure payment on next step</small></div><button className="button button-navy" type="submit" disabled={busy}>{busy?'Please wait…':'Continue to payment'} <ArrowRight size={17}/></button></div>
+                <p className="secure-caption"><ShieldCheck size={14}/> Complete the $19 USD payment on the secure Stripe checkout page. Never share your card details outside Stripe Checkout.</p>
               </form>
             </div>
           </div>
         </section>
+        </>}
 
-        <section className="faq section" id="faq"><div className="container faq-layout"><div><div className="eyebrow">GOOD TO KNOW</div><h2>A few helpful<br/><em>answers.</em></h2></div><div className="faq-items">
-          <details><summary>Do I need to create an account? <ChevronDown/></summary><p>No. You can complete the rental application without creating an account or logging in.</p></details>
-          <details><summary>Do I have to upload my ID and income proof now? <ChevronDown/></summary><p>No. Uploading documents is optional at this stage. You may bring hard copies or digital copies to your property tour or appointment if requested.</p></details>
-          <details><summary>How is the $9 fee paid? <ChevronDown/></summary><p>When Stripe is configured, you will be redirected to Stripe-hosted checkout to pay the $9 application fee. Card details are not collected by this website.</p></details>
-          <details><summary>Does submitting an application guarantee a home? <ChevronDown/></summary><p>No. An application is a request for consideration and does not guarantee approval, a showing, or a lease.</p></details>
-        </div></div></section>
+        {activePage === 'contact' && <section className="contact-page section-wrap"><span className="gold-dash"/><h1>Contact HomeLife Realty</h1><p>We're here to help with your rental application and property questions.</p><div className="contact-card"><p><Phone/> (206) 555-0147</p><p><Mail/> info.homeliferealty@gmail.com</p><p><MapPin/> Seattle, Washington, United States</p><button onClick={() => goTo('apply')}>Start an Application <ArrowRight size={17}/></button></div></section>}
       </main>
 
-      <footer className="footer"><div className="container footer-main"><div className="brand footer-brand"><span className="brand-mark"><Home size={22}/></span><span><strong>HomeLife</strong><small>REALTY</small></span></div><p>A thoughtful start to finding your next place.</p><div className="footer-contact"><span><MapPin/> <span>Corporate Headquarters<br/>Seattle, Washington 98121<br/>United States of America</span></span><span><Phone/> (206) 555-0147</span><span><Mail/> propertymanagement.us78@gmail.com</span></div></div><div className="container footer-bottom"><span>© {new Date().getFullYear()} HomeLife Realty. All rights reserved.</span><span>Rental application · Privacy · Terms</span></div></footer>
-      <div className="chat-widget">
+      <nav className="bottom-nav" aria-label="Main navigation">
+        <button className={activePage === 'home' ? 'active' : ''} onClick={() => goTo('home')}><Home/><span>Home</span></button>
+        <button className={activePage === 'listings' ? 'active' : ''} onClick={() => goTo('listings')}><Building2/><span>Listings</span></button>
+        <button className={activePage === 'apply' ? 'active' : ''} onClick={() => goTo('apply')}><FileText/><span>Apply</span></button>
+        <button className={activePage === 'contact' ? 'active' : ''} onClick={() => goTo('contact')}><Phone/><span>Contact</span></button>
+      </nav>
+            <div className="chat-widget">
         {chatOpen && <section className="chat-panel" aria-label="HomeLife AI chat">
           <div className="chat-heading"><span className="chat-avatar"><Bot size={20}/></span><div><b>HomeLife AI Assistant</b><small>Application & property-tour help</small></div><button type="button" onClick={() => setChatOpen(false)} aria-label="Close chat"><X size={18}/></button></div>
           <div className="chat-messages" aria-live="polite">{chatMessages.map((item, index) => <div key={index} className={`chat-message ${item.role}`}>{item.content}</div>)}{chatBusy && <div className="chat-message assistant">Thinking…</div>}</div>
@@ -362,6 +318,13 @@ function App() {
       </div>
     </div>
   )
+}
+
+function PropertyCard({ property, onApply }) {
+  return <article className="property-card">
+    <div className="property-photo"><img src={property.image} alt={property.title}/><span className="rent-tag">For Rent</span><button className="favorite-button" aria-label="Save property"><span>♡</span></button></div>
+    <div className="property-info"><h3>{property.title}</h3><p className="property-address"><MapPin size={17}/>{property.address}</p><div className="property-features"><span><BedDouble size={18}/>{property.beds} Beds</span><span><Bath size={18}/>{property.baths} Baths</span><span><Home size={18}/>{property.area}</span></div><div className="property-price-row"><p><strong>${property.rent.toLocaleString('en-US')}</strong> / month</p><button onClick={() => onApply(property)}>Apply Now <ArrowRight size={16}/></button></div></div>
+  </article>
 }
 
 export default App
