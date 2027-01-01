@@ -6,3 +6,76 @@
 
 @media(max-width:700px){.container,.section-wrap{width:calc(100% - 32px)}.mobile-header{height:88px;padding:10px 18px}.hero-home{min-height:620px;background-position:58% center}.hero-overlay{background:linear-gradient(90deg,rgba(3,27,62,.94),rgba(3,31,68,.65) 60%,rgba(3,31,68,.12)),linear-gradient(0deg,rgba(3,23,51,.7),transparent 65%)}.hero-copy{width:calc(100% - 40px);padding:65px 0 30px}.hero-copy h1{font-size:clamp(43px,10vw,58px);letter-spacing:-1.7px}.hero-copy>p{font-size:19px;margin:17px 0 28px}.hero-search{height:62px;padding:5px 6px 5px 16px;gap:10px}.hero-search input{font-size:15px}.hero-search button{height:50px;min-width:112px;font-size:16px}.home-listings{padding:30px 0 24px}.section-title-row{align-items:flex-end;margin-bottom:20px}.section-title-row h2{font-size:24px;line-height:1.2}.view-all{font-size:15px;gap:4px}.property-photo{height:220px}.property-info{padding:16px 17px 13px}.property-info h3{font-size:21px}.property-address{font-size:15px;align-items:flex-start}.property-features{gap:14px;padding-bottom:13px}.property-features span{font-size:14px;gap:5px}.property-features svg{width:17px}.property-price-row{padding-top:12px}.property-price-row p{font-size:15px}.property-price-row strong{font-size:27px}.property-price-row button{font-size:14px;padding:12px 15px;border-radius:13px}.location-promo{width:calc(100% - 32px);min-height:112px;padding:12px;gap:9px}.pin-large{width:42px}.pin-large svg{width:34px}.location-promo h3{font-size:16px}.location-promo p{font-size:12px}.mini-map{min-width:105px;width:34%;height:86px}.mini-map button{font-size:10px;padding:7px}.secure-apply{width:calc(100% - 20px);padding:13px 14px;border-radius:20px;gap:11px}.secure-lock{width:48px;height:48px;border-radius:11px}.secure-lock svg{width:28px}.secure-apply h3{font-size:15px}.secure-apply p{font-size:12px}.secure-apply>button{min-width:0;padding:12px 13px;font-size:13px;border-radius:12px;white-space:nowrap}.bottom-nav{height:76px}.bottom-nav button{font-size:12px}.bottom-nav button svg{width:24px;height:24px}.property-grid{grid-template-columns:1fr}.property-grid .property-photo{height:220px}.listing-page{padding-top:30px}.page-heading h1,.apply-page-heading h1,.contact-page h1{font-size:28px}.application-section{padding:18px 0 35px}.application-layout{grid-template-columns:1fr;gap:12px}.apply-aside{padding:20px}.apply-aside h2{font-size:28px}.aside-welcome-card{display:none}.form-panel{padding:20px 15px}.form-title h2{font-size:24px}.field-grid{grid-template-columns:1fr;gap:12px}.field.full{grid-column:auto}.submit-row{align-items:flex-start;flex-direction:column}.submit-row .button{width:100%}.chat-widget{right:10px;bottom:88px}.chat-launcher{padding:11px 14px}.chat-panel{height:min(470px,calc(100vh - 150px))}}
 @media(max-width:390px){.hero-home{min-height:580px}.hero-copy h1{font-size:42px}.section-title-row h2{font-size:21px}.property-info h3{font-size:19px}.property-features{gap:10px}.property-features span{font-size:12px}.secure-apply{padding:11px}.secure-apply h3{font-size:13px}.secure-apply p{font-size:11px}.secure-apply>button{padding:10px;font-size:12px}}
+
+
+/* Owner-managed property listings and photo gallery */
+.property-photo{position:relative;overflow:hidden}
+.property-photo-open{display:block;position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:#e8edf3;cursor:zoom-in}
+.property-photo-open img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .35s}
+.property-photo-open:hover img{transform:scale(1.035)}
+.photo-gallery-hint{position:absolute;left:13px;bottom:12px;display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border-radius:20px;background:#071e38d9;color:#fff;font-size:11px;font-weight:700}
+.property-photo .rent-tag{z-index:2;pointer-events:none}
+.property-description{color:#65758a;font-size:13px;line-height:1.55;margin:8px 0}
+.admin-page{min-height:75vh;padding:42px 0 70px}
+.admin-login{max-width:430px;margin:28px auto;padding:28px;border:1px solid #dce4ed;border-radius:18px;background:#fff;box-shadow:0 12px 35px #10233812;display:grid;gap:15px}
+.admin-login>svg{color:#c49a50}
+.admin-login h2{margin:0;color:#102b4d}
+.admin-login .button{width:100%}
+.admin-layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr);gap:22px;align-items:start}
+.admin-form,.admin-properties{padding:24px;border:1px solid #dce4ed;border-radius:17px;background:#fff;box-shadow:0 8px 25px #1023380c}
+.admin-form-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.admin-form-heading h2,.admin-properties h2{margin:0 0 14px;color:#102b4d;font-size:21px}
+.admin-form .field-grid{margin-bottom:18px}
+.admin-form textarea{width:100%;border:1px solid #d5dde7;border-radius:9px;padding:12px;font:14px 'DM Sans',sans-serif;resize:vertical}
+.admin-form input[type=file]{font-size:12px}
+.admin-form .field small{font-weight:400;color:#69798c}
+.admin-error{color:#a52b2b;background:#fff0f0;padding:10px 12px;border-radius:9px;font-size:13px}
+.admin-property-row{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid #edf0f4}
+.admin-property-row>img{width:58px;height:52px;object-fit:cover;border-radius:8px;background:#edf1f5}
+.admin-property-row>div{flex:1;min-width:0;display:grid;gap:4px}
+.admin-property-row b{font-size:12px;color:#172f4d}
+.admin-property-row small{font-size:10px;color:#758397;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-property-row button{border:0;background:#eef3f8;color:#143c68;border-radius:8px;width:34px;height:34px;display:grid;place-items:center}
+.admin-property-row button.delete-button{background:#fff0f0;color:#a52b2b}
+.admin-logout{margin-top:18px;border:1px solid #d7e0e9;background:white;color:#29435f;padding:10px 14px;border-radius:9px;font-weight:700}
+.gallery-overlay{position:fixed;inset:0;z-index:2000;background:#07182bdc;display:grid;place-items:center;padding:20px}
+.gallery-dialog{position:relative;width:min(900px,100%);max-height:92vh;overflow:auto;background:#fff;border-radius:18px;box-shadow:0 25px 80px #0008}
+.gallery-close{position:absolute;z-index:3;right:12px;top:12px;width:40px;height:40px;border:0;border-radius:50%;background:#07182bdc;color:white;display:grid;place-items:center}
+.gallery-image-wrap{height:min(62vh,590px);position:relative;background:#101d2b;display:grid;place-items:center}
+.gallery-image-wrap>img{width:100%;height:100%;object-fit:contain}
+.gallery-arrow{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border:0;border-radius:50%;background:#07182bdc;color:#fff;display:grid;place-items:center}
+.gallery-prev{left:14px}.gallery-next{right:14px}
+.gallery-count{position:absolute;bottom:12px;right:14px;background:#07182bdc;color:#fff;padding:6px 10px;border-radius:18px;font-size:12px}
+.gallery-details{padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:15px}
+.gallery-details h2{margin:0 0 5px;color:#112b49;font-size:20px}
+.gallery-details p{margin:0;color:#64758a;font-size:13px}
+.gallery-thumbs{display:flex;gap:8px;padding:0 20px 18px;overflow-x:auto}
+.gallery-thumbs button{flex:0 0 72px;height:58px;padding:2px;border:2px solid transparent;border-radius:8px;background:#fff}
+.gallery-thumbs button.selected{border-color:#c49a50}
+.gallery-thumbs img{width:100%;height:100%;object-fit:cover;border-radius:5px}
+.home-property-grid{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.bottom-nav{overflow-x:auto}
+.bottom-nav button{min-width:62px}
+@media(max-width:760px){.admin-layout{grid-template-columns:1fr}.admin-form,.admin-properties{padding:18px}.gallery-overlay{padding:8px}.gallery-dialog{border-radius:12px}.gallery-image-wrap{height:55vh}.gallery-details{align-items:flex-start;flex-direction:column}.gallery-details .button{width:100%}.home-property-grid{grid-template-columns:1fr}}
+
+@media(min-width:701px){.bottom-nav{grid-template-columns:repeat(5,1fr)}}
+@media(max-width:700px){.bottom-nav{grid-template-columns:repeat(5,minmax(58px,1fr));padding-inline:4px}.bottom-nav button{font-size:10px}}
+
+/* Application journey tracker - added without changing existing form fields or map */
+.application-journey{margin:4px 0 22px;padding:17px 18px;border:1px solid #dce5ef;border-radius:13px;background:#f8fafd}
+.journey-heading h3{margin:5px 0 4px;color:#102b4d;font-size:17px}
+.journey-heading p{margin:0;color:#68788b;font-size:12px;line-height:1.5}
+.journey-steps{list-style:none;margin:15px 0 0;padding:0;display:grid;gap:0}
+.journey-step{position:relative;display:flex;align-items:center;gap:12px;padding:12px 0}
+.journey-step:not(:last-child):after{content:'';position:absolute;left:17px;top:48px;bottom:-1px;width:2px;background:#dce4ed}
+.journey-step-icon{z-index:1;flex:0 0 36px;width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:#e8edf4;color:#748398}
+.journey-step-current .journey-step-icon{background:#e8f0fb;color:#0b4b91;border:1px solid #c7d8ed}
+.journey-step-copy{display:grid;gap:3px;flex:1;min-width:0}
+.journey-step-number{font-size:9px;letter-spacing:.09em;font-weight:800;color:#8290a1}
+.journey-step-copy strong{font-size:13px;color:#263b55}
+.journey-step-copy small{font-size:11px;line-height:1.4;color:#78879a}
+.journey-step-locked .journey-step-copy strong{color:#64748b}
+.journey-status{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border-radius:20px;background:#edf1f5;color:#68778a;font-size:10px;font-weight:800}
+.journey-status-required{background:#e8f0fb;color:#164b83}
+@media(max-width:520px){.application-journey{padding:14px 12px}.journey-step{gap:9px}.journey-step-copy strong{font-size:12px}.journey-step-copy small{font-size:10px}.journey-status{font-size:9px;padding:5px 6px}}
+
