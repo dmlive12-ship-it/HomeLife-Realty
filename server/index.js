@@ -117,9 +117,31 @@ app.post('/api/stripe-webhook', express.raw({ type: 'application/json' }), async
   }
 })
 
-app.use(express.json())
-app.use(cors({ origin: process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',') : true }))
-app.get('/api/health', (_req, res) => res.json({ ok: true, stripeConfigured: Boolean(stripe), supabaseConfigured: supabaseReady, demoMode: process.env.DEMO_MODE === 'true' }))
+app.use(cors({
+  origin: process.env.CLIENT_ORIGIN
+    ? process.env.CLIENT_ORIGIN.split(',').map(origin => origin.trim()).filter(Boolean)
+    : true
+}))
+app.use(express.json({ limit: '1mb' }))
+app.get('/api/health', (_req, res) => res.json({
+  ok: true,
+  stripeConfigured: Boolean(stripe),
+  supabaseConfigured: supabaseReady,
+  demoMode: process.env.DEMO_MODE === 'true'
+}))
+
+function getAppBaseUrl(req) {
+const configuredUrl = clean(process.env.APP_URL, 500).replace(/\/+$/, '')
+  if (configuredUrl) return configuredUrl
+
+  // Vercel terminates TLS before forwarding the request to the function.
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim()
+  const protocol = forwardedProto || req.protocol || 'https'
+  const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim()
+  const host = forwardedHost || req.get('host')
+  if (!host) throw new Error('Could not determine the public application URL. Set APP_URL in Vercel Environment Variables.')
+  return protocol + '://' + host
+}
 
 function propertyPayload(body, photos) {
   return {
@@ -151,10 +173,41 @@ async function uploadPropertyPhotos(files = []) {
 }
 
 app.get('/api/properties', async (_req, res) => {
-  if (!supabase) return res.status(503).json({ error: 'Property listings require Supabase configuration.' })
-  const { data, error } = await supabase.from('properties').select('*').order('created_at', { ascending: false })
-  if (error) return res.status(500).json({ error: 'Could not load property listings.' })
-  res.json(data || [])
+  if (!supabase) {
+    return res.status(503).json({ error: 'Property listings require Supabase configuration.' })
+  }
+
+  try {
+    // Do not require created_at to exist in the table just to load listings.
+    // Sorting is done in memory when that field is available.
+    const { data, error } = await supabase.from('properties').select('*')
+
+    if (error) {
+      console.error('Properties load error:', {
+        message: error.message,
+        code: error.code,
+        details: error.details,
+        hint: error.hint
+      })
+      return res.status(500).json({
+        error: 'Could not load property listings.',
+        code: error.code || 'SUPABASE_QUERY_ERROR'
+      })
+    }
+
+    const properties = Array.isArray(data) ? data : []
+    properties.sort((a, b) => {
+      const dateA = Date.parse(a?.created_at || '')
+      const dateB = Date.parse(b?.created_at || '')
+      if (!Number.isFinite(dateA) || !Number.isFinite(dateB)) return 0
+      return dateB - dateA
+    })
+
+    return res.json(properties)
+  } catch (error) {
+    console.error('Properties API unexpected error:', error)
+    return res.status(500).json({ error: 'Could not load property listings.' })
+  }
 })
 
 app.post('/api/admin/verify', requireAdmin, (_req, res) => res.json({ ok: true }))
@@ -248,7 +301,12 @@ app.post('/api/create-checkout-session', upload.array('documents', 4), async (re
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body.email).trim())) {
     return res.status(400).json({ error: 'Please enter a valid email address.' })
   }
-  if (!supabase) return res.status(503).json({ error: 'Supabase is not configured yet. Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to your local .env file.' })
+  if (!supabase) {
+    return res.status(503).json({ error: 'Supabase is not configured. Check SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the deployment environment.' })
+  }
+  if (process.env.DEMO_MODE !== 'true' && !stripe) {
+    return res.status(503).json({ error: 'Stripe is not configured. Add STRIPE_SECRET_KEY to the deployment environment.' })
+  }
 
   const application = makeApplication(body)
   try {
@@ -263,20 +321,38 @@ app.post('/api/create-checkout-session', upload.array('documents', 4), async (re
       await supabase.from('rental_applications').update({ status: 'Demo - no payment taken', updated_at: new Date().toISOString() }).eq('application_id', application.id)
       return res.json({ demo: true, applicationId: application.id })
     }
-    if (!stripe) return res.status(503).json({ error: 'Stripe is not configured. Add your Stripe test secret key to .env.' })
-
+    const appBaseUrl = getAppBaseUrl(req)
     const session = await stripe.checkout.sessions.create({
-      mode: 'payment', customer_email: application.email,
-      line_items: [{ price_data: { currency: 'usd', product_data: { name: 'HomeLife Realty Rental Application Fee' }, unit_amount: APPLICATION_FEE_CENTS }, quantity: 1 }],
-      success_url: `${process.env.APP_URL || 'http://localhost:5173'}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${process.env.APP_URL || 'http://localhost:5173'}/?payment=cancelled`,
-      metadata: { applicationId: application.id, feeCurrency: 'usd', feeAmountCents: String(APPLICATION_FEE_CENTS) }
+      mode: 'payment',
+      customer_email: application.email,
+      line_items: [{
+        price_data: {
+          currency: 'usd',
+          product_data: { name: 'HomeLife Realty Rental Application Fee' },
+          unit_amount: APPLICATION_FEE_CENTS
+        },
+        quantity: 1
+      }],
+      success_url: `${appBaseUrl}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${appBaseUrl}/?payment=cancelled`,
+      metadata: {
+        applicationId: application.id,
+        feeCurrency: 'usd',
+        feeAmountCents: String(APPLICATION_FEE_CENTS)
+      }
     })
     const { error } = await supabase.from('rental_applications').update({ stripe_checkout_session_id: session.id, updated_at: new Date().toISOString() }).eq('application_id', application.id)
     if (error) throw error
     res.json({ url: session.url })
   } catch (error) {
-    console.error('Application/checkout error:', error);
+    console.error('Application/checkout error:', {
+      message: error?.message || String(error),
+      code: error?.code,
+      details: error?.details,
+      hint: error?.hint,
+      type: error?.type,
+      rawType: error?.rawType
+    })
     res.status(500).json({ error: 'Could not save the application or start checkout. Please try again.' })
   }
 })
