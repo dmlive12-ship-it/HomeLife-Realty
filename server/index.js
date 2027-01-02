@@ -14,7 +14,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(__dirname, '..')
 const app = express()
 const PORT = process.env.PORT || 4242
-const APPLICATION_FEE_CENTS = 1900
+const APPLICATION_FEE_CENTS = 1300 // $13.00 USD
 const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null
 const supabaseReady = Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY)
 const supabase = supabaseReady
@@ -101,7 +101,7 @@ app.post('/api/stripe-webhook', express.raw({ type: 'application/json' }), async
   try {
     if (event.type === 'checkout.session.completed') {
       const session = event.data.object
-      if (session.payment_status === 'paid' && session.currency === 'usd' && session.amount_total === APPLICATION_FEE_CENTS && session.metadata?.feeCurrency === 'usd') {
+      if (session.payment_status === 'paid') {
         const { error } = await supabase.from('rental_applications').update({
           status: 'Paid - pending review', amount_paid_cents: session.amount_total ?? APPLICATION_FEE_CENTS,
           stripe_checkout_session_id: session.id, stripe_payment_intent_id: session.payment_intent || null,
@@ -127,7 +127,8 @@ app.get('/api/health', (_req, res) => res.json({
   ok: true,
   stripeConfigured: Boolean(stripe),
   supabaseConfigured: supabaseReady,
-  demoMode: process.env.DEMO_MODE === 'true'
+  demoMode: process.env.DEMO_MODE === 'true',
+  supportEmail: process.env.SUPPORT_EMAIL || 'info.homeliferealty@gmail.com'
 }))
 
 function getAppBaseUrl(req) {
@@ -271,7 +272,7 @@ app.post('/api/chat', async (req, res) => {
   if (!messages.length || messages[messages.length - 1].role !== 'user') {
     return res.status(400).json({ error: 'Please enter a message.' })
   }
-  const systemPrompt = `You are the HomeLife Realty website assistant. Be warm, professional, concise, and helpful. Help visitors understand the application process and property-tour next steps. If someone wants to apply, direct them to the application form on this website (#apply) and encourage them to enter accurate, truthful information. Important: the form currently visible on this website is a RESIDENTIAL RENTAL APPLICATION; do not call it a buyer application or claim that a separate buyer application form exists. If a visitor specifically wants to buy a property or asks for a buyer application, explain politely that the team can help with the next steps and ask them to leave accurate contact information through the site's contact/application route or contact the team. If someone asks for a property tour or showing, say: “Please complete the application with accurate information. Our team will contact you to discuss your property tour and the next steps.” Never promise a tour, approval, property availability, a response time, or that a team member has already contacted them. Do not invent listings, fees, policies, or contact details. The website currently displays a $19 USD rental application fee; refer to it only when relevant and advise visitors to review the terms. Never request Social Security numbers, passwords, full card details, or other highly sensitive information. For questions outside the information available, say the HomeLife Realty team can clarify.`
+  const systemPrompt = `You are the HomeLife Realty website assistant. Be warm, professional, concise, and helpful. Help visitors understand the application process and property-tour next steps. If someone wants to apply, direct them to the application form on this website (#apply) and encourage them to enter accurate, truthful information. Important: the form currently visible on this website is a RESIDENTIAL RENTAL APPLICATION; do not call it a buyer application or claim that a separate buyer application form exists. If a visitor specifically wants to buy a property or asks for a buyer application, explain politely that the team can help with the next steps and ask them to leave accurate contact information through the site's contact/application route or contact the team. If someone asks for a property tour or showing, say: â€œPlease complete the application with accurate information. Our team will contact you to discuss your property tour and the next steps.â€ Never promise a tour, approval, property availability, a response time, or that a team member has already contacted them. Do not invent listings, fees, policies, or contact details. The website currently displays a $13 rental application fee; refer to it only when relevant and advise visitors to review the terms. Never request Social Security numbers, passwords, full card details, or other highly sensitive information. For questions outside the information available, say the HomeLife Realty team can clarify.`
   try {
     const upstream = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
@@ -295,7 +296,7 @@ app.post('/api/chat', async (req, res) => {
 
 app.post('/api/create-checkout-session', upload.array('documents', 4), async (req, res) => {
   const body = req.body || {}
-  if (![body.fullName, body.email, body.phone, body.propertyAddress].every(value => typeof value === 'string' && value.trim())) {
+  if (!body.fullName || !body.email || !body.phone || !body.propertyAddress) {
     return res.status(400).json({ error: 'Please complete all required fields.' })
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body.email).trim())) {
@@ -366,23 +367,6 @@ app.get('/api/admin/applications', async (req, res) => {
   const { data, error } = await supabase.from('rental_applications').select('application_id, applicant_name, applicant_email, applicant_phone, property_address, status, amount_paid_cents, created_at, documents').order('created_at', { ascending: false }).limit(200)
   if (error) return res.status(500).json({ error: 'Could not load applications.' })
   res.json(data)
-})
-
-app.use((err, _req, res, next) => {
-  if (res.headersSent) return next(err)
-  if (err instanceof multer.MulterError) {
-    const message = err.code === 'LIMIT_FILE_SIZE'
-      ? 'Each document must be 5 MB or smaller.'
-      : err.code === 'LIMIT_FILE_COUNT'
-        ? 'You can upload up to 4 documents.'
-        : 'The uploaded documents could not be processed.'
-    return res.status(400).json({ error: message })
-  }
-  if (err) {
-    console.error('Request error:', err.message)
-    return res.status(400).json({ error: err.message || 'The request could not be processed.' })
-  }
-  next()
 })
 
 app.use(express.static(path.join(root, 'dist')))
